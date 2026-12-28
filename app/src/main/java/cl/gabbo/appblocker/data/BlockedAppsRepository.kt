@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.map
 import java.io.IOException
 
 // Un único DataStore por app: este delegate debe vivir en el nivel superior.
-private val Context.blockedAppsDataStore: DataStore<Preferences> by preferencesDataStore(
+internal val Context.blockedAppsDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "appblocker_preferences"
 )
 

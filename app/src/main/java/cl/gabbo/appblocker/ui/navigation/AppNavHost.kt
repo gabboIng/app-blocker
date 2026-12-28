@@ -48,14 +48,24 @@ fun AppNavHost(container: AppContainer) {
             composable(ROUTE_HOME) {
                 val blockedPackages by container.blockedPackagesState
                     .collectAsStateWithLifecycle()
+                val dailyLimits by container.dailyLimitsState
+                    .collectAsStateWithLifecycle()
+                val usageToday by container.usageTodayState
+                    .collectAsStateWithLifecycle()
+                val totalUsageTodaySeconds by container.totalUsageTodaySeconds
+                    .collectAsStateWithLifecycle()
                 HomeScreen(
                     blockedPackages = blockedPackages,
+                    dailyLimits = dailyLimits,
+                    usageToday = usageToday,
+                    totalUsageTodaySeconds = totalUsageTodaySeconds,
                     onOpenSelector = { navController.navigate(ROUTE_APP_SELECTOR) },
                     onOpenOnboarding = {
                         navController.navigate(ROUTE_PERMISSIONS) {
                             launchSingleTop = true
                         }
                     },
+                    onRefreshUsage = { container.requestUsageRefresh() },
                 )
             }
 
@@ -63,6 +73,9 @@ fun AppNavHost(container: AppContainer) {
                 AppSelectorScreen(
                     blockedAppsRepository = container.blockedAppsRepository,
                     blockedPackages = container.blockedPackagesState,
+                    dailyLimitsRepository = container.dailyLimitsRepository,
+                    dailyLimits = container.dailyLimitsState,
+                    usageToday = container.usageTodayState,
                     onBack = { navController.popBackStack() },
                 )
             }

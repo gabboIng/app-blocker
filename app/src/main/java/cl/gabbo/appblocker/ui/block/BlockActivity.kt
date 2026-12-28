@@ -37,12 +37,14 @@ import androidx.compose.ui.unit.dp
 import cl.gabbo.appblocker.R
 import cl.gabbo.appblocker.data.InstalledAppInfo
 import cl.gabbo.appblocker.data.InstalledAppsSource
+import cl.gabbo.appblocker.service.BlockReason
 import cl.gabbo.appblocker.ui.components.MoonNightScene
 import cl.gabbo.appblocker.ui.components.PausaAppIcon
 import cl.gabbo.appblocker.ui.components.PausaCard
 import cl.gabbo.appblocker.ui.components.PausaPrimaryButton
 import cl.gabbo.appblocker.ui.theme.AppBlockerTheme
 import cl.gabbo.appblocker.ui.theme.PausaColors
+import cl.gabbo.appblocker.util.formatLimitMinutes
 
 /**
  * Pantalla completa sobre la app bloqueada. El botón atrás sale al inicio a
@@ -54,6 +56,10 @@ class BlockActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         val blockedPackage = intent.getStringExtra(EXTRA_BLOCKED_PACKAGE)
+        val blockReason = intent.getStringExtra(EXTRA_BLOCK_REASON)
+            ?.let { name -> BlockReason.entries.firstOrNull { it.name == name } }
+            ?: BlockReason.MANUAL
+        val limitMinutes = intent.getIntExtra(EXTRA_LIMIT_MINUTES, 0).takeIf { it > 0 }
 
         onBackPressedDispatcher.addCallback(
             this,
@@ -78,6 +84,8 @@ class BlockActivity : ComponentActivity() {
                 BlockScreen(
                     appInfo = appInfo,
                     blockedPackage = blockedPackage,
+                    blockReason = blockReason,
+                    limitMinutes = limitMinutes,
                     onExit = { goHome() },
                 )
             }
@@ -94,6 +102,8 @@ class BlockActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_BLOCKED_PACKAGE = "blocked_package"
+        const val EXTRA_BLOCK_REASON = "block_reason"
+        const val EXTRA_LIMIT_MINUTES = "limit_minutes"
     }
 }
 
@@ -101,8 +111,33 @@ class BlockActivity : ComponentActivity() {
 private fun BlockScreen(
     appInfo: InstalledAppInfo?,
     blockedPackage: String?,
+    blockReason: BlockReason,
+    limitMinutes: Int?,
     onExit: () -> Unit,
 ) {
+    val isDailyLimit = blockReason == BlockReason.DAILY_LIMIT
+    val title = if (isDailyLimit) {
+        "Has llegado\na tu límite."
+    } else {
+        "Este momento\nes para ti."
+    }
+    val body = if (isDailyLimit) {
+        val limitText = limitMinutes?.let { " de ${formatLimitMinutes(it)}" } ?: ""
+        "Usaste tu límite diario$limitText en esta app. Vuelve mañana para continuar."
+    } else {
+        "Esta app está bloqueada. Respira y aprovecha la pausa para desconectar."
+    }
+    val footnote = if (isDailyLimit) {
+        "El límite se renueva mañana a medianoche."
+    } else {
+        "La app seguirá bloqueada hasta que la desactives en Pausa."
+    }
+    val cardSubtitle = if (isDailyLimit) {
+        limitMinutes?.let { "Límite diario · ${formatLimitMinutes(it)}" } ?: "Límite diario"
+    } else {
+        "Bloqueo total"
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         MoonNightScene(modifier = Modifier.matchParentSize())
 
@@ -117,7 +152,7 @@ private fun BlockScreen(
             Spacer(modifier = Modifier.weight(0.38f))
 
             Text(
-                text = "Este momento\nes para ti.",
+                text = title,
                 style = MaterialTheme.typography.displayMedium,
                 color = PausaColors.DarkTextPrimary,
                 textAlign = TextAlign.Center,
@@ -125,7 +160,7 @@ private fun BlockScreen(
             )
             Spacer(modifier = Modifier.height(14.dp))
             Text(
-                text = "Esta app está bloqueada. Respira y aprovecha la pausa para desconectar.",
+                text = body,
                 style = MaterialTheme.typography.bodyMedium,
                 color = PausaColors.DarkTextSecondary,
                 textAlign = TextAlign.Center,
@@ -136,7 +171,11 @@ private fun BlockScreen(
 
             Spacer(modifier = Modifier.height(28.dp))
 
-            BlockedAppCard(appInfo = appInfo, blockedPackage = blockedPackage)
+            BlockedAppCard(
+                appInfo = appInfo,
+                blockedPackage = blockedPackage,
+                subtitle = cardSubtitle,
+            )
 
             Spacer(modifier = Modifier.height(24.dp))
 
@@ -148,7 +187,7 @@ private fun BlockScreen(
             )
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "La app seguirá bloqueada hasta que la desactives en Pausa.",
+                text = footnote,
                 style = MaterialTheme.typography.bodySmall,
                 color = PausaColors.DarkTextSecondary,
                 textAlign = TextAlign.Center,
@@ -164,6 +203,7 @@ private fun BlockScreen(
 private fun BlockedAppCard(
     appInfo: InstalledAppInfo?,
     blockedPackage: String?,
+    subtitle: String,
 ) {
     val label = appInfo?.label ?: blockedPackage ?: "Aplicación bloqueada"
 
@@ -193,7 +233,7 @@ private fun BlockedAppCard(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Bloqueo total",
+                    text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = PausaColors.DarkTextSecondary,
                     maxLines = 1,
