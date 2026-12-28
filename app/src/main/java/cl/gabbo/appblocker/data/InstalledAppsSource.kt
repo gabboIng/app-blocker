@@ -43,6 +43,20 @@ class InstalledAppsSource(context: Context) {
             .sortedBy { it.label.lowercase() }
     }
 
+    suspend fun loadAppInfo(packageName: String): InstalledAppInfo? = withContext(Dispatchers.IO) {
+        val packageManager = appContext.packageManager
+        try {
+            val applicationInfo = packageManager.getApplicationInfo(packageName, 0)
+            InstalledAppInfo(
+                packageName = packageName,
+                label = applicationInfo.loadLabel(packageManager).toString(),
+                icon = applicationInfo.loadIcon(packageManager)?.let(::drawableToBitmap),
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun drawableToBitmap(drawable: Drawable): Bitmap {
         val width = if (drawable.intrinsicWidth > 0) drawable.intrinsicWidth else 96
         val height = if (drawable.intrinsicHeight > 0) drawable.intrinsicHeight else 96

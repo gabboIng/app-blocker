@@ -1,6 +1,8 @@
-# AppBlocker
+# AppBlocker (Pausa)
 
 Aplicación Android para bloquear aplicaciones y reducir el tiempo de uso del teléfono. Permite elegir qué apps bloquear y, en fases posteriores, aplicar límites diarios de tiempo y horarios programados.
+
+La interfaz se llama **Pausa**. El nombre del repositorio y el paquete (`cl.gabbo.appblocker`) se mantienen como AppBlocker.
 
 Proyecto personal de aprendizaje de desarrollo Android nativo con Kotlin y Jetpack Compose.
 
@@ -21,12 +23,13 @@ MVP de bloqueo implementado (Fases 1-3): onboarding de permisos, selector de app
 
 ## Funcionalidades actuales
 
-- Onboarding que guía al usuario por los permisos especiales requeridos y muestra su estado real.
-- Lista de apps instaladas con buscador visual (ícono, nombre y checkbox) para seleccionar cuáles bloquear.
+- Onboarding con portada y checklist de los permisos especiales requeridos, mostrando su estado real.
+- Selector de apps con búsqueda, filtros (todas, bloqueadas, sin bloqueo) y switches para bloquear o desbloquear.
 - Persistencia de la selección con DataStore Preferences.
 - Detección de la app en primer plano mediante `AccessibilityService`.
 - Pantalla de bloqueo a pantalla completa con opción de volver al inicio.
 - Protección anti-lockout: nunca se bloquean la propia app, Ajustes, SystemUI ni el launcher.
+- Home con estado de protección y resumen de apps bloqueadas. El tiempo en pantalla y los límites diarios se muestran como pendientes hasta la Fase 4.
 
 ## Tecnologías
 
@@ -37,6 +40,8 @@ MVP de bloqueo implementado (Fases 1-3): onboarding de permisos, selector de app
 - Coroutines y Flow
 - AccessibilityService, PackageManager y UsageStats (según la fase)
 - Gradle Kotlin DSL
+- Tipografías Playfair Display e Inter (OFL en `LICENSES/`)
+- Iconos vectoriales propios basados en Material Icons (Apache 2.0 en `LICENSES/`)
 
 ## Requisitos
 
@@ -80,8 +85,10 @@ app/src/main/java/cl/gabbo/appblocker/
 ├── data/          # Repositorios, permisos y acceso a apps instaladas
 ├── di/            # Contenedor manual de dependencias
 ├── service/       # AccessibilityService y reglas de bloqueo
-└── ui/            # Navegación y pantallas Compose
+└── ui/            # Navegación, pantallas Compose, tema y componentes
 ```
+
+Las fuentes están en `app/src/main/res/font/`, los iconos en `app/src/main/res/drawable/ic_pausa_*.xml` y sus licencias en `LICENSES/`.
 
 ## Notas
 

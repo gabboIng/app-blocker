@@ -5,47 +5,67 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import cl.gabbo.appblocker.di.AppContainer
 import cl.gabbo.appblocker.ui.apps.AppSelectorScreen
 import cl.gabbo.appblocker.ui.home.HomeScreen
 import cl.gabbo.appblocker.ui.onboarding.OnboardingScreen
+import cl.gabbo.appblocker.ui.theme.AppBlockerTheme
 
 private const val ROUTE_ONBOARDING = "onboarding"
 private const val ROUTE_HOME = "home"
+private const val ROUTE_PERMISSIONS = "permissions"
 private const val ROUTE_APP_SELECTOR = "app_selector"
 
 @Composable
 fun AppNavHost(container: AppContainer) {
     val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val darkTheme = backStackEntry?.destination?.route == ROUTE_APP_SELECTOR
 
-    NavHost(navController = navController, startDestination = ROUTE_ONBOARDING) {
-        composable(ROUTE_ONBOARDING) {
-            OnboardingScreen(
-                onContinue = {
-                    navController.navigate(ROUTE_HOME) {
-                        popUpTo(ROUTE_ONBOARDING) { inclusive = true }
-                    }
-                },
-            )
-        }
+    AppBlockerTheme(darkTheme = darkTheme) {
+        NavHost(navController = navController, startDestination = ROUTE_ONBOARDING) {
+            composable(ROUTE_ONBOARDING) {
+                OnboardingScreen(
+                    onContinue = {
+                        navController.navigate(ROUTE_HOME) {
+                            popUpTo(ROUTE_ONBOARDING) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    },
+                )
+            }
 
-        composable(ROUTE_HOME) {
-            val blockedCount by container.blockedPackagesState
-                .collectAsStateWithLifecycle()
-            HomeScreen(
-                blockedCount = blockedCount.size,
-                onOpenSelector = { navController.navigate(ROUTE_APP_SELECTOR) },
-                onOpenOnboarding = { navController.navigate(ROUTE_ONBOARDING) },
-            )
-        }
+            composable(ROUTE_PERMISSIONS) {
+                OnboardingScreen(
+                    startInPermissions = true,
+                    onContinue = { navController.popBackStack() },
+                    onCloseFromPermissions = { navController.popBackStack() },
+                )
+            }
 
-        composable(ROUTE_APP_SELECTOR) {
-            AppSelectorScreen(
-                blockedAppsRepository = container.blockedAppsRepository,
-                blockedPackages = container.blockedPackagesState,
-                onBack = { navController.popBackStack() },
-            )
+            composable(ROUTE_HOME) {
+                val blockedPackages by container.blockedPackagesState
+                    .collectAsStateWithLifecycle()
+                HomeScreen(
+                    blockedPackages = blockedPackages,
+                    onOpenSelector = { navController.navigate(ROUTE_APP_SELECTOR) },
+                    onOpenOnboarding = {
+                        navController.navigate(ROUTE_PERMISSIONS) {
+                            launchSingleTop = true
+                        }
+                    },
+                )
+            }
+
+            composable(ROUTE_APP_SELECTOR) {
+                AppSelectorScreen(
+                    blockedAppsRepository = container.blockedAppsRepository,
+                    blockedPackages = container.blockedPackagesState,
+                    onBack = { navController.popBackStack() },
+                )
+            }
         }
     }
 }
