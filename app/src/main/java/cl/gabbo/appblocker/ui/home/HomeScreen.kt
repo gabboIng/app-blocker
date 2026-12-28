@@ -47,18 +47,25 @@ import cl.gabbo.appblocker.R
 import cl.gabbo.appblocker.data.InstalledAppInfo
 import cl.gabbo.appblocker.data.InstalledAppsSource
 import cl.gabbo.appblocker.data.PermissionChecker
+import cl.gabbo.appblocker.service.DailyLimitPolicy
 import cl.gabbo.appblocker.ui.components.LeafSprig
 import cl.gabbo.appblocker.ui.components.PausaAppIcon
 import cl.gabbo.appblocker.ui.components.PausaBottomBar
 import cl.gabbo.appblocker.ui.components.PausaCard
 import cl.gabbo.appblocker.ui.components.PausaTab
 import cl.gabbo.appblocker.ui.theme.PausaColors
+import cl.gabbo.appblocker.util.formatLimitMinutes
+import cl.gabbo.appblocker.util.formatUsageDuration
 
 @Composable
 fun HomeScreen(
     blockedPackages: Set<String>,
+    dailyLimits: Map<String, Int>,
+    usageToday: Map<String, Long>,
+    totalUsageTodaySeconds: Long,
     onOpenSelector: () -> Unit,
     onOpenOnboarding: () -> Unit,
+    onRefreshUsage: () -> Unit,
 ) {
     val context = LocalContext.current
     var permissionStatuses by remember { mutableStateOf(PermissionChecker.statuses(context)) }
@@ -71,28 +78,37 @@ fun HomeScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) refreshPermissions()
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshPermissions()
+                onRefreshUsage()
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(Unit) {
+        onRefreshUsage()
         installedApps = InstalledAppsSource(context).loadLaunchableApps()
     }
 
     val permissionsOk = permissionStatuses.all { it.granted }
-    val blockedApps = installedApps.filter { it.packageName in blockedPackages }
-    val displayApps = if (blockedApps.isNotEmpty() || blockedPackages.isEmpty()) {
+    val ruledPackages = blockedPackages + dailyLimits.keys
+    val hasRules = ruledPackages.isNotEmpty()
+    val blockedApps = installedApps.filter { it.packageName in ruledPackages }
+    val displayApps = if (blockedApps.isNotEmpty() || ruledPackages.isEmpty()) {
         blockedApps
     } else {
-        blockedPackages.map { packageName ->
+        ruledPackages.map { packageName ->
             InstalledAppInfo(
                 packageName = packageName,
                 label = packageName.substringAfterLast('.'),
                 icon = null,
             )
         }
+    }
+    val exhaustedCount = dailyLimits.count { (packageName, minutes) ->
+        DailyLimitPolicy.isExceeded(usageToday[packageName] ?: 0L, minutes)
     }
 
     Scaffold(
@@ -148,7 +164,11 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            ScreenTimeCard()
+            ScreenTimeCard(
+                totalSeconds = totalUsageTodaySeconds,
+                limitsCount = dailyLimits.size,
+                exhaustedCount = exhaustedCount,
+            )
 
             Spacer(modifier = Modifier.height(22.dp))
 
@@ -157,7 +177,7 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = "Apps bloqueadas",
+                    text = "Tus apps",
                     style = MaterialTheme.typography.titleMedium,
                     color = PausaColors.TextPrimary,
                     modifier = Modifier.weight(1f),
@@ -176,7 +196,7 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            if (blockedPackages.isEmpty()) {
+            if (!hasRules) {
                 BlockedEmptyCard(onOpenSelector = onOpenSelector)
             } else {
                 LazyRow(
@@ -184,6 +204,15 @@ fun HomeScreen(
                     contentPadding = PaddingValues(vertical = 4.dp),
                 ) {
                     items(displayApps, key = { it.packageName }) { app ->
+                        val limitMinutes = dailyLimits[app.packageName]
+                        val limitReached = limitMinutes != null &&
+                            DailyLimitPolicy.isExceeded(usageToday[app.packageName] ?: 0L, limitMinutes)
+                        val statusText = when {
+                            app.packageName in blockedPackages -> "Bloqueo total"
+                            limitReached -> "Límite alcanzado"
+                            limitMinutes != null -> "Límite ${formatLimitMinutes(limitMinutes)}"
+                            else -> "Bloqueo total"
+                        }
                         PausaCard(
                             modifier = Modifier.width(112.dp),
                             contentPadding = PaddingValues(12.dp),
@@ -206,9 +235,9 @@ fun HomeScreen(
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Bloqueo total",
+                                text = statusText,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = PausaColors.TextSecondary,
+                                color = if (limitReached) PausaColors.Block else PausaColors.TextSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -221,8 +250,8 @@ fun HomeScreen(
 
             ProtectionCard(
                 permissionsOk = permissionsOk,
-                hasBlockedApps = blockedPackages.isNotEmpty(),
-                blockedCount = blockedPackages.size,
+                hasRules = hasRules,
+                rulesCount = ruledPackages.size,
                 onClick = if (permissionsOk) onOpenSelector else onOpenOnboarding,
             )
 
@@ -252,7 +281,20 @@ fun HomeScreen(
 }
 
 @Composable
-private fun ScreenTimeCard() {
+private fun ScreenTimeCard(
+    totalSeconds: Long,
+    limitsCount: Int,
+    exhaustedCount: Int,
+) {
+    val hasLimits = limitsCount > 0
+    val bannerColor = if (hasLimits) PausaColors.Success else PausaColors.Primary
+    val bannerBackground = if (hasLimits) PausaColors.SuccessSoft else PausaColors.PrimarySoft
+    val bannerText = when {
+        !hasLimits -> "Define límites diarios en el selector de apps."
+        exhaustedCount > 0 -> "$limitsCount ${if (limitsCount == 1) "límite activo" else "límites activos"} · $exhaustedCount ${if (exhaustedCount == 1) "alcanzado" else "alcanzados"} hoy"
+        else -> "$limitsCount ${if (limitsCount == 1) "límite diario activo" else "límites diarios activos"}."
+    }
+
     PausaCard(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(20.dp),
@@ -269,13 +311,13 @@ private fun ScreenTimeCard() {
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
-                        text = "--",
+                        text = formatUsageDuration(totalSeconds),
                         style = MaterialTheme.typography.displayMedium,
                         color = PausaColors.TextPrimary,
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Disponible en Fase 4",
+                        text = "de uso",
                         style = MaterialTheme.typography.bodySmall,
                         color = PausaColors.TextSecondary,
                         modifier = Modifier.padding(bottom = 6.dp),
@@ -293,21 +335,21 @@ private fun ScreenTimeCard() {
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(PausaColors.SuccessSoft)
+                .background(bannerBackground)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_pausa_spa),
                 contentDescription = null,
-                tint = PausaColors.Success,
+                tint = bannerColor,
                 modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "Los límites diarios y las estadísticas llegan en la Fase 4.",
+                text = bannerText,
                 style = MaterialTheme.typography.bodySmall,
-                color = PausaColors.Success,
+                color = bannerColor,
             )
         }
     }
@@ -340,13 +382,13 @@ private fun BlockedEmptyCard(onOpenSelector: () -> Unit) {
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Aún no bloqueas ninguna app",
+                    text = "Aún no tienes apps con límites",
                     style = MaterialTheme.typography.titleMedium,
                     color = PausaColors.TextPrimary,
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Elige tus apps para empezar a recuperar tiempo.",
+                    text = "Elige apps para bloquearlas o ponles un límite diario.",
                     style = MaterialTheme.typography.bodySmall,
                     color = PausaColors.TextSecondary,
                 )
@@ -368,11 +410,11 @@ private fun BlockedEmptyCard(onOpenSelector: () -> Unit) {
 @Composable
 private fun ProtectionCard(
     permissionsOk: Boolean,
-    hasBlockedApps: Boolean,
-    blockedCount: Int,
+    hasRules: Boolean,
+    rulesCount: Int,
     onClick: () -> Unit,
 ) {
-    val active = permissionsOk && hasBlockedApps
+    val active = permissionsOk && hasRules
     val containerColor = when {
         active -> PausaColors.SuccessSoft
         !permissionsOk -> PausaColors.BlockSoft
@@ -386,12 +428,12 @@ private fun ProtectionCard(
     val title = when {
         active -> "Protección activa"
         !permissionsOk -> "Faltan permisos"
-        else -> "Sin apps bloqueadas"
+        else -> "Sin apps con límites"
     }
     val body = when {
-        active -> "$blockedCount ${if (blockedCount == 1) "app bloqueada" else "apps bloqueadas"} en bloqueo total."
+        active -> "$rulesCount ${if (rulesCount == 1) "app con bloqueo o límite" else "apps con bloqueo o límite"}."
         !permissionsOk -> "Concede los permisos para activar el bloqueo."
-        else -> "Elige al menos una app para empezar."
+        else -> "Elige apps o define un límite diario para empezar."
     }
 
     PausaCard(

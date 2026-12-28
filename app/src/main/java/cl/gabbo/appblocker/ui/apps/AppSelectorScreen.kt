@@ -41,13 +41,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cl.gabbo.appblocker.R
 import cl.gabbo.appblocker.data.BlockedAppsRepository
+import cl.gabbo.appblocker.data.DailyLimitsRepository
 import cl.gabbo.appblocker.data.InstalledAppInfo
 import cl.gabbo.appblocker.data.InstalledAppsSource
+import cl.gabbo.appblocker.service.DailyLimitPolicy
 import cl.gabbo.appblocker.ui.components.PausaAppIcon
 import cl.gabbo.appblocker.ui.components.PausaBottomBar
 import cl.gabbo.appblocker.ui.components.PausaFilterChip
 import cl.gabbo.appblocker.ui.components.PausaSwitch
 import cl.gabbo.appblocker.ui.components.PausaTab
+import cl.gabbo.appblocker.util.formatLimitMinutes
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
@@ -61,16 +64,22 @@ private enum class AppFilter { ALL, BLOCKED, UNBLOCKED }
 fun AppSelectorScreen(
     blockedAppsRepository: BlockedAppsRepository,
     blockedPackages: StateFlow<Set<String>>,
+    dailyLimitsRepository: DailyLimitsRepository,
+    dailyLimits: StateFlow<Map<String, Int>>,
+    usageToday: StateFlow<Map<String, Long>>,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
     val blocked by blockedPackages.collectAsStateWithLifecycle()
+    val limits by dailyLimits.collectAsStateWithLifecycle()
+    val usage by usageToday.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
     var apps by remember { mutableStateOf<List<InstalledAppInfo>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(AppFilter.ALL) }
+    var editingLimitApp by remember { mutableStateOf<InstalledAppInfo?>(null) }
 
     LaunchedEffect(Unit) {
         apps = InstalledAppsSource(context).loadLaunchableApps()
@@ -269,9 +278,13 @@ fun AppSelectorScreen(
                     ) {
                         items(filteredApps, key = { it.packageName }) { app ->
                             val isBlocked = app.packageName in blocked
+                            val limitMinutes = limits[app.packageName]
+                            val usedSeconds = usage[app.packageName] ?: 0L
                             AppRow(
                                 app = app,
                                 isBlocked = isBlocked,
+                                limitMinutes = limitMinutes,
+                                usedSeconds = usedSeconds,
                                 onToggle = { checked ->
                                     scope.launch {
                                         blockedAppsRepository.setBlocked(
@@ -280,6 +293,7 @@ fun AppSelectorScreen(
                                         )
                                     }
                                 },
+                                onEditLimit = { editingLimitApp = app },
                             )
                         }
                     }
@@ -287,14 +301,44 @@ fun AppSelectorScreen(
             }
         }
     }
+
+    editingLimitApp?.let { app ->
+        DailyLimitSheet(
+            app = app,
+            currentLimitMinutes = limits[app.packageName],
+            usedSeconds = usage[app.packageName] ?: 0L,
+            onDismiss = { editingLimitApp = null },
+            onSelectLimit = { minutes ->
+                scope.launch {
+                    dailyLimitsRepository.setLimit(app.packageName, minutes)
+                    editingLimitApp = null
+                }
+            },
+        )
+    }
 }
 
 @Composable
 private fun AppRow(
     app: InstalledAppInfo,
     isBlocked: Boolean,
+    limitMinutes: Int?,
+    usedSeconds: Long,
     onToggle: (Boolean) -> Unit,
+    onEditLimit: () -> Unit,
 ) {
+    val limitReached = DailyLimitPolicy.isExceeded(usedSeconds, limitMinutes)
+    val limitColor = when {
+        limitReached -> MaterialTheme.colorScheme.error
+        limitMinutes != null -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val limitLabel = when {
+        limitMinutes == null -> "Definir límite diario"
+        limitReached -> "Límite diario: ${formatLimitMinutes(limitMinutes)} · alcanzado"
+        else -> "Límite diario: ${formatLimitMinutes(limitMinutes)}"
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -330,6 +374,29 @@ private fun AppRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onEditLimit)
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_pausa_timer),
+                    contentDescription = null,
+                    tint = limitColor,
+                    modifier = Modifier.width(14.dp).height(14.dp),
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = limitLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = limitColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         PausaSwitch(
             checked = isBlocked,

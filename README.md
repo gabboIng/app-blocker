@@ -8,7 +8,7 @@ Proyecto personal de aprendizaje de desarrollo Android nativo con Kotlin y Jetpa
 
 ## Estado actual
 
-MVP de bloqueo implementado (Fases 1-3): onboarding de permisos, selector de apps y motor de bloqueo basado en `AccessibilityService`. Pendiente la validación en teléfono físico y las fases de límites, horarios y estadísticas.
+MVP de bloqueo y límites diarios implementado (Fases 1-4): onboarding de permisos, selector de apps, motor de bloqueo basado en `AccessibilityService`, límites diarios de uso con `UsageStatsManager`, Room y un Foreground Service de monitoreo. Pendiente la validación en teléfono físico y las fases de horarios y estadísticas.
 
 | Fase | Contenido | Estado |
 |------|-----------|--------|
@@ -16,7 +16,7 @@ MVP de bloqueo implementado (Fases 1-3): onboarding de permisos, selector de app
 | 1 | Esqueleto + onboarding de permisos | Completa |
 | 2 | Selector de apps | Completa |
 | 3 | Motor de bloqueo | Implementada, pendiente validar en teléfono físico |
-| 4 | Límites diarios | Pendiente |
+| 4 | Límites diarios | Implementada, pendiente validar en teléfono físico |
 | 5 | Horarios programados | Pendiente |
 | 6 | Persistencia + estadísticas | Pendiente |
 | 7 | Anti-manipulación (opcional) | Pendiente |
@@ -24,22 +24,24 @@ MVP de bloqueo implementado (Fases 1-3): onboarding de permisos, selector de app
 ## Funcionalidades actuales
 
 - Onboarding con portada y checklist de los permisos especiales requeridos, mostrando su estado real.
-- Selector de apps con búsqueda, filtros (todas, bloqueadas, sin bloqueo) y switches para bloquear o desbloquear.
-- Persistencia de la selección con DataStore Preferences.
+- Selector de apps con búsqueda, filtros (todas, bloqueadas, sin bloqueo), switches de bloqueo total y configuración de límite diario por app.
+- Persistencia de bloqueos y límites con DataStore Preferences.
 - Detección de la app en primer plano mediante `AccessibilityService`.
-- Pantalla de bloqueo a pantalla completa con opción de volver al inicio.
+- Pantalla de bloqueo a pantalla completa con mensaje distinto para bloqueo total y límite diario agotado.
+- Medición del tiempo de uso diario con `UsageStatsManager` y persistencia en Room (`DailyUsage`).
+- Foreground Service `specialUse` con notificación persistente mientras hay límites activos; el límite se renueva automáticamente a medianoche local.
+- Home con tiempo en pantalla real de hoy, estado de protección, apps con bloqueo o límite y resumen de límites alcanzados.
 - Protección anti-lockout: nunca se bloquean la propia app, Ajustes, SystemUI ni el launcher.
-- Home con estado de protección y resumen de apps bloqueadas. El tiempo en pantalla y los límites diarios se muestran como pendientes hasta la Fase 4.
 
 ## Tecnologías
 
 - Kotlin
 - Jetpack Compose + Material 3
 - Navigation Compose
-- DataStore Preferences
+- DataStore Preferences y Room (KSP)
 - Coroutines y Flow
-- AccessibilityService, PackageManager y UsageStats (según la fase)
-- Gradle Kotlin DSL
+- AccessibilityService, PackageManager, UsageStatsManager y Foreground Service `specialUse` (Android 14+)
+- Gradle Kotlin DSL y core library desugaring (`java.time` en API 24+)
 - Tipografías Playfair Display e Inter (OFL en `LICENSES/`)
 - Iconos vectoriales propios basados en Material Icons (Apache 2.0 en `LICENSES/`)
 
@@ -69,10 +71,10 @@ También puedes abrir el proyecto en Android Studio y ejecutarlo con el botón R
 
 AppBlocker necesita permisos especiales que el usuario debe conceder manualmente en Ajustes:
 
-- Acceso de uso
+- Acceso de uso (necesario para medir el tiempo de pantalla)
 - Accesibilidad
 - Superponer sobre otras apps
-- Notificaciones (Android 13+)
+- Notificaciones (Android 13+; usa la notificación del monitor de límites)
 
 En Android 13 o superior, si la app se instala por sideload (APK fuera de Google Play), puede ser necesario activar "Permitir ajustes restringidos" en la información de la app antes de habilitar el servicio de Accesibilidad.
 
@@ -82,10 +84,11 @@ En Android 13 o superior, si la app se instala por sideload (APK fuera de Google
 app/src/main/java/cl/gabbo/appblocker/
 ├── AppBlockerApplication.kt
 ├── MainActivity.kt
-├── data/          # Repositorios, permisos y acceso a apps instaladas
+├── data/          # Repositorios, Room, permisos y acceso a apps instaladas
 ├── di/            # Contenedor manual de dependencias
-├── service/       # AccessibilityService y reglas de bloqueo
-└── ui/            # Navegación, pantallas Compose, tema y componentes
+├── service/       # AccessibilityService, monitor Foreground y reglas de bloqueo
+├── ui/            # Navegación, pantallas Compose, tema y componentes
+└── util/          # Formateo de tiempos y utilidades
 ```
 
 Las fuentes están en `app/src/main/res/font/`, los iconos en `app/src/main/res/drawable/ic_pausa_*.xml` y sus licencias en `LICENSES/`.

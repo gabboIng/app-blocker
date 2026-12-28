@@ -1,12 +1,15 @@
 package cl.gabbo.appblocker.service
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BlockPolicyTest {
     private val own = "cl.gabbo.appblocker"
     private val launcher = "com.google.android.apps.launcher"
+    private val instagram = "com.instagram.android"
 
     @Test
     fun `bloquea una app marcada`() {
@@ -43,8 +46,53 @@ class BlockPolicyTest {
                     ownPackage = own,
                     launcherPackage = launcher,
                     blockedPackages = protected.toSet(),
+                    limitExhaustedPackages = protected.toSet(),
+                ),
+            )
+            assertNull(
+                BlockPolicy.determineBlockReason(
+                    foregroundPackage = pkg,
+                    ownPackage = own,
+                    launcherPackage = launcher,
+                    blockedPackages = protected.toSet(),
+                    limitExhaustedPackages = protected.toSet(),
                 ),
             )
         }
+    }
+
+    @Test
+    fun `bloquea con motivo de limite diario cuando el paquete esta agotado`() {
+        val reason = BlockPolicy.determineBlockReason(
+            foregroundPackage = instagram,
+            ownPackage = own,
+            launcherPackage = launcher,
+            blockedPackages = emptySet(),
+            limitExhaustedPackages = setOf(instagram),
+        )
+
+        assertEquals(BlockReason.DAILY_LIMIT, reason)
+        assertTrue(
+            BlockPolicy.shouldBlock(
+                foregroundPackage = instagram,
+                ownPackage = own,
+                launcherPackage = launcher,
+                blockedPackages = emptySet(),
+                limitExhaustedPackages = setOf(instagram),
+            ),
+        )
+    }
+
+    @Test
+    fun `bloqueo manual tiene prioridad sobre limite diario`() {
+        val reason = BlockPolicy.determineBlockReason(
+            foregroundPackage = instagram,
+            ownPackage = own,
+            launcherPackage = launcher,
+            blockedPackages = setOf(instagram),
+            limitExhaustedPackages = setOf(instagram),
+        )
+
+        assertEquals(BlockReason.MANUAL, reason)
     }
 }

@@ -1,5 +1,7 @@
 package cl.gabbo.appblocker.service
 
+enum class BlockReason { MANUAL, DAILY_LIMIT }
+
 /**
  * Reglas anti-lockout, separadas del servicio para poder probarlas sin Android.
  * Nunca se bloquea la propia app, Ajustes, SystemUI ni el launcher: hacerlo
@@ -19,12 +21,33 @@ object BlockPolicy {
             foregroundPackage == SYSTEM_UI_PACKAGE ||
             foregroundPackage == launcherPackage
 
+    fun determineBlockReason(
+        foregroundPackage: String,
+        ownPackage: String,
+        launcherPackage: String?,
+        blockedPackages: Set<String>,
+        limitExhaustedPackages: Set<String> = emptySet(),
+    ): BlockReason? {
+        if (shouldIgnore(foregroundPackage, ownPackage, launcherPackage)) return null
+        return when {
+            foregroundPackage in blockedPackages -> BlockReason.MANUAL
+            foregroundPackage in limitExhaustedPackages -> BlockReason.DAILY_LIMIT
+            else -> null
+        }
+    }
+
     fun shouldBlock(
         foregroundPackage: String,
         ownPackage: String,
         launcherPackage: String?,
         blockedPackages: Set<String>,
+        limitExhaustedPackages: Set<String> = emptySet(),
     ): Boolean =
-        !shouldIgnore(foregroundPackage, ownPackage, launcherPackage) &&
-            foregroundPackage in blockedPackages
+        determineBlockReason(
+            foregroundPackage = foregroundPackage,
+            ownPackage = ownPackage,
+            launcherPackage = launcherPackage,
+            blockedPackages = blockedPackages,
+            limitExhaustedPackages = limitExhaustedPackages,
+        ) != null
 }
