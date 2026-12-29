@@ -47,6 +47,7 @@ import cl.gabbo.appblocker.R
 import cl.gabbo.appblocker.data.InstalledAppInfo
 import cl.gabbo.appblocker.data.InstalledAppsSource
 import cl.gabbo.appblocker.data.PermissionChecker
+import cl.gabbo.appblocker.data.Schedule
 import cl.gabbo.appblocker.service.DailyLimitPolicy
 import cl.gabbo.appblocker.ui.components.LeafSprig
 import cl.gabbo.appblocker.ui.components.PausaAppIcon
@@ -54,6 +55,7 @@ import cl.gabbo.appblocker.ui.components.PausaBottomBar
 import cl.gabbo.appblocker.ui.components.PausaCard
 import cl.gabbo.appblocker.ui.components.PausaTab
 import cl.gabbo.appblocker.ui.theme.PausaColors
+import cl.gabbo.appblocker.util.ScheduleFormat
 import cl.gabbo.appblocker.util.formatLimitMinutes
 import cl.gabbo.appblocker.util.formatUsageDuration
 
@@ -61,6 +63,7 @@ import cl.gabbo.appblocker.util.formatUsageDuration
 fun HomeScreen(
     blockedPackages: Set<String>,
     dailyLimits: Map<String, Int>,
+    schedules: List<Schedule>,
     usageToday: Map<String, Long>,
     totalUsageTodaySeconds: Long,
     onOpenSelector: () -> Unit,
@@ -93,7 +96,10 @@ fun HomeScreen(
     }
 
     val permissionsOk = permissionStatuses.all { it.granted }
-    val ruledPackages = blockedPackages + dailyLimits.keys
+    val schedulesByPackage = remember(schedules) {
+        schedules.groupBy { it.packageName }
+    }
+    val ruledPackages = blockedPackages + dailyLimits.keys + schedulesByPackage.keys
     val hasRules = ruledPackages.isNotEmpty()
     val blockedApps = installedApps.filter { it.packageName in ruledPackages }
     val displayApps = if (blockedApps.isNotEmpty() || ruledPackages.isEmpty()) {
@@ -167,6 +173,7 @@ fun HomeScreen(
             ScreenTimeCard(
                 totalSeconds = totalUsageTodaySeconds,
                 limitsCount = dailyLimits.size,
+                schedulesCount = schedules.size,
                 exhaustedCount = exhaustedCount,
             )
 
@@ -207,10 +214,13 @@ fun HomeScreen(
                         val limitMinutes = dailyLimits[app.packageName]
                         val limitReached = limitMinutes != null &&
                             DailyLimitPolicy.isExceeded(usageToday[app.packageName] ?: 0L, limitMinutes)
+                        val appSchedules = schedulesByPackage[app.packageName].orEmpty()
                         val statusText = when {
                             app.packageName in blockedPackages -> "Bloqueo total"
                             limitReached -> "Límite alcanzado"
                             limitMinutes != null -> "Límite ${formatLimitMinutes(limitMinutes)}"
+                            appSchedules.size == 1 -> "Horario ${ScheduleFormat.formatRange(appSchedules.first())}"
+                            appSchedules.size > 1 -> "${appSchedules.size} horarios"
                             else -> "Bloqueo total"
                         }
                         PausaCard(
@@ -284,15 +294,24 @@ fun HomeScreen(
 private fun ScreenTimeCard(
     totalSeconds: Long,
     limitsCount: Int,
+    schedulesCount: Int,
     exhaustedCount: Int,
 ) {
-    val hasLimits = limitsCount > 0
-    val bannerColor = if (hasLimits) PausaColors.Success else PausaColors.Primary
-    val bannerBackground = if (hasLimits) PausaColors.SuccessSoft else PausaColors.PrimarySoft
+    val hasRules = limitsCount > 0 || schedulesCount > 0
+    val bannerColor = if (hasRules) PausaColors.Success else PausaColors.Primary
+    val bannerBackground = if (hasRules) PausaColors.SuccessSoft else PausaColors.PrimarySoft
+    val activeParts = buildList {
+        if (limitsCount > 0) {
+            add("$limitsCount ${if (limitsCount == 1) "límite diario activo" else "límites diarios activos"}")
+        }
+        if (schedulesCount > 0) {
+            add("$schedulesCount ${if (schedulesCount == 1) "horario activo" else "horarios activos"}")
+        }
+    }
     val bannerText = when {
-        !hasLimits -> "Define límites diarios en el selector de apps."
-        exhaustedCount > 0 -> "$limitsCount ${if (limitsCount == 1) "límite activo" else "límites activos"} · $exhaustedCount ${if (exhaustedCount == 1) "alcanzado" else "alcanzados"} hoy"
-        else -> "$limitsCount ${if (limitsCount == 1) "límite diario activo" else "límites diarios activos"}."
+        !hasRules -> "Define límites diarios u horarios en el selector de apps."
+        exhaustedCount > 0 -> "${activeParts.joinToString(" · ")} · $exhaustedCount ${if (exhaustedCount == 1) "alcanzado" else "alcanzados"} hoy"
+        else -> "${activeParts.joinToString(" · ")}."
     }
 
     PausaCard(
@@ -382,13 +401,13 @@ private fun BlockedEmptyCard(onOpenSelector: () -> Unit) {
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Aún no tienes apps con límites",
+                    text = "Aún no tienes reglas activas",
                     style = MaterialTheme.typography.titleMedium,
                     color = PausaColors.TextPrimary,
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Elige apps para bloquearlas o ponles un límite diario.",
+                    text = "Elige apps para bloquearlas, ponerles un límite o programar un horario.",
                     style = MaterialTheme.typography.bodySmall,
                     color = PausaColors.TextSecondary,
                 )
@@ -428,12 +447,12 @@ private fun ProtectionCard(
     val title = when {
         active -> "Protección activa"
         !permissionsOk -> "Faltan permisos"
-        else -> "Sin apps con límites"
+        else -> "Sin reglas configuradas"
     }
     val body = when {
-        active -> "$rulesCount ${if (rulesCount == 1) "app con bloqueo o límite" else "apps con bloqueo o límite"}."
+        active -> "$rulesCount ${if (rulesCount == 1) "app con bloqueo, límite u horario" else "apps con bloqueo, límite u horario"}."
         !permissionsOk -> "Concede los permisos para activar el bloqueo."
-        else -> "Elige apps o define un límite diario para empezar."
+        else -> "Elige apps o programa un horario para empezar."
     }
 
     PausaCard(

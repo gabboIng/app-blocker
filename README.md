@@ -1,6 +1,6 @@
 # AppBlocker (Pausa)
 
-Aplicación Android para bloquear aplicaciones y reducir el tiempo de uso del teléfono. Permite elegir qué apps bloquear y, en fases posteriores, aplicar límites diarios de tiempo y horarios programados.
+Aplicación Android para bloquear aplicaciones y reducir el tiempo de uso del teléfono. Permite elegir qué apps bloquear, aplicar límites diarios de tiempo y programar horarios de bloqueo.
 
 La interfaz se llama **Pausa**. El nombre del repositorio y el paquete (`cl.gabbo.appblocker`) se mantienen como AppBlocker.
 
@@ -8,7 +8,7 @@ Proyecto personal de aprendizaje de desarrollo Android nativo con Kotlin y Jetpa
 
 ## Estado actual
 
-MVP de bloqueo y límites diarios implementado (Fases 1-4): onboarding de permisos, selector de apps, motor de bloqueo basado en `AccessibilityService`, límites diarios de uso con `UsageStatsManager`, Room y un Foreground Service de monitoreo. Pendiente la validación en teléfono físico y las fases de horarios y estadísticas.
+MVP de bloqueo, límites diarios y horarios programados implementado (Fases 1-5): onboarding de permisos, selector de apps, motor de bloqueo basado en `AccessibilityService`, límites diarios de uso con `UsageStatsManager`, Room, Foreground Service de monitoreo y alarmas con `AlarmManager`/WorkManager. Pendiente la validación en teléfono físico y las fases de estadísticas.
 
 | Fase | Contenido | Estado |
 |------|-----------|--------|
@@ -17,20 +17,22 @@ MVP de bloqueo y límites diarios implementado (Fases 1-4): onboarding de permis
 | 2 | Selector de apps | Completa |
 | 3 | Motor de bloqueo | Implementada, pendiente validar en teléfono físico |
 | 4 | Límites diarios | Implementada, pendiente validar en teléfono físico |
-| 5 | Horarios programados | Pendiente |
+| 5 | Horarios programados | Implementada, pendiente validar en teléfono físico |
 | 6 | Persistencia + estadísticas | Pendiente |
 | 7 | Anti-manipulación (opcional) | Pendiente |
 
 ## Funcionalidades actuales
 
 - Onboarding con portada y checklist de los permisos especiales requeridos, mostrando su estado real.
-- Selector de apps con búsqueda, filtros (todas, bloqueadas, sin bloqueo), switches de bloqueo total y configuración de límite diario por app.
-- Persistencia de bloqueos y límites con DataStore Preferences.
+- Selector de apps con búsqueda, filtros (todas, bloqueadas, sin bloqueo), switches de bloqueo total y configuración de límite diario y horarios por app.
+- Persistencia de bloqueos, límites y horarios con DataStore Preferences.
+- Horarios recurrentes por app con múltiples franjas, selección de días, cruce de medianoche y prioridad `manual > límite diario > horario`.
+- Alarmas exactas con `AlarmManager` (permiso opcional `SCHEDULE_EXACT_ALARM`) y fallback aproximado con WorkManager si no se concede; reprogramación al reiniciar, cambiar hora/zona o actualizar la app.
 - Detección de la app en primer plano mediante `AccessibilityService`.
-- Pantalla de bloqueo a pantalla completa con mensaje distinto para bloqueo total y límite diario agotado.
+- Pantalla de bloqueo a pantalla completa con mensaje distinto para bloqueo total, límite diario agotado y horario programado.
 - Medición del tiempo de uso diario con `UsageStatsManager` y persistencia en Room (`DailyUsage`).
 - Foreground Service `specialUse` con notificación persistente mientras hay límites activos; el límite se renueva automáticamente a medianoche local.
-- Home con tiempo en pantalla real de hoy, estado de protección, apps con bloqueo o límite y resumen de límites alcanzados.
+- Home con tiempo en pantalla real de hoy, estado de protección, apps con bloqueo, límite u horario y resumen de reglas alcanzadas.
 - Protección anti-lockout: nunca se bloquean la propia app, Ajustes, SystemUI ni el launcher.
 
 ## Tecnologías
@@ -40,7 +42,8 @@ MVP de bloqueo y límites diarios implementado (Fases 1-4): onboarding de permis
 - Navigation Compose
 - DataStore Preferences y Room (KSP)
 - Coroutines y Flow
-- AccessibilityService, PackageManager, UsageStatsManager y Foreground Service `specialUse` (Android 14+)
+- AlarmManager, WorkManager, BroadcastReceiver y Foreground Service `specialUse` (Android 14+)
+- AccessibilityService, PackageManager y UsageStatsManager
 - Gradle Kotlin DSL y core library desugaring (`java.time` en API 24+)
 - Tipografías Playfair Display e Inter (OFL en `LICENSES/`)
 - Iconos vectoriales propios basados en Material Icons (Apache 2.0 en `LICENSES/`)
@@ -75,6 +78,7 @@ AppBlocker necesita permisos especiales que el usuario debe conceder manualmente
 - Accesibilidad
 - Superponer sobre otras apps
 - Notificaciones (Android 13+; usa la notificación del monitor de límites)
+- Alarmas exactas (Android 12+, opcional): sin este permiso los horarios usan WorkManager y pueden empezar con algunos minutos de retraso; la app muestra un aviso para activarlo.
 
 En Android 13 o superior, si la app se instala por sideload (APK fuera de Google Play), puede ser necesario activar "Permitir ajustes restringidos" en la información de la app antes de habilitar el servicio de Accesibilidad.
 

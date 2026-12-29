@@ -1,6 +1,6 @@
 package cl.gabbo.appblocker.service
 
-enum class BlockReason { MANUAL, DAILY_LIMIT }
+enum class BlockReason { MANUAL, DAILY_LIMIT, SCHEDULE }
 
 /**
  * Reglas anti-lockout, separadas del servicio para poder probarlas sin Android.
@@ -27,11 +27,13 @@ object BlockPolicy {
         launcherPackage: String?,
         blockedPackages: Set<String>,
         limitExhaustedPackages: Set<String> = emptySet(),
+        scheduleBlockedPackages: Set<String> = emptySet(),
     ): BlockReason? {
         if (shouldIgnore(foregroundPackage, ownPackage, launcherPackage)) return null
         return when {
             foregroundPackage in blockedPackages -> BlockReason.MANUAL
             foregroundPackage in limitExhaustedPackages -> BlockReason.DAILY_LIMIT
+            foregroundPackage in scheduleBlockedPackages -> BlockReason.SCHEDULE
             else -> null
         }
     }
@@ -42,6 +44,7 @@ object BlockPolicy {
         launcherPackage: String?,
         blockedPackages: Set<String>,
         limitExhaustedPackages: Set<String> = emptySet(),
+        scheduleBlockedPackages: Set<String> = emptySet(),
     ): Boolean =
         determineBlockReason(
             foregroundPackage = foregroundPackage,
@@ -49,5 +52,6 @@ object BlockPolicy {
             launcherPackage = launcherPackage,
             blockedPackages = blockedPackages,
             limitExhaustedPackages = limitExhaustedPackages,
+            scheduleBlockedPackages = scheduleBlockedPackages,
         ) != null
 }

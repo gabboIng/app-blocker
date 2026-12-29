@@ -28,6 +28,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                container.syncScheduleAlarms()
+            }
+        }
         setContent {
             AppNavHost(container = container)
         }
