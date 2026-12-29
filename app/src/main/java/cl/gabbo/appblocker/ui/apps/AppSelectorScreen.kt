@@ -44,12 +44,15 @@ import cl.gabbo.appblocker.data.BlockedAppsRepository
 import cl.gabbo.appblocker.data.DailyLimitsRepository
 import cl.gabbo.appblocker.data.InstalledAppInfo
 import cl.gabbo.appblocker.data.InstalledAppsSource
+import cl.gabbo.appblocker.data.Schedule
+import cl.gabbo.appblocker.data.ScheduleRepository
 import cl.gabbo.appblocker.service.DailyLimitPolicy
 import cl.gabbo.appblocker.ui.components.PausaAppIcon
 import cl.gabbo.appblocker.ui.components.PausaBottomBar
 import cl.gabbo.appblocker.ui.components.PausaFilterChip
 import cl.gabbo.appblocker.ui.components.PausaSwitch
 import cl.gabbo.appblocker.ui.components.PausaTab
+import cl.gabbo.appblocker.util.ScheduleFormat
 import cl.gabbo.appblocker.util.formatLimitMinutes
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -66,12 +69,15 @@ fun AppSelectorScreen(
     blockedPackages: StateFlow<Set<String>>,
     dailyLimitsRepository: DailyLimitsRepository,
     dailyLimits: StateFlow<Map<String, Int>>,
+    scheduleRepository: ScheduleRepository,
+    schedules: StateFlow<List<Schedule>>,
     usageToday: StateFlow<Map<String, Long>>,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
     val blocked by blockedPackages.collectAsStateWithLifecycle()
     val limits by dailyLimits.collectAsStateWithLifecycle()
+    val allSchedules by schedules.collectAsStateWithLifecycle()
     val usage by usageToday.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
@@ -80,6 +86,10 @@ fun AppSelectorScreen(
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(AppFilter.ALL) }
     var editingLimitApp by remember { mutableStateOf<InstalledAppInfo?>(null) }
+    var editingScheduleApp by remember { mutableStateOf<InstalledAppInfo?>(null) }
+    val schedulesByPackage = remember(allSchedules) {
+        allSchedules.groupBy { it.packageName }
+    }
 
     LaunchedEffect(Unit) {
         apps = InstalledAppsSource(context).loadLaunchableApps()
@@ -279,12 +289,14 @@ fun AppSelectorScreen(
                         items(filteredApps, key = { it.packageName }) { app ->
                             val isBlocked = app.packageName in blocked
                             val limitMinutes = limits[app.packageName]
+                            val appSchedules = schedulesByPackage[app.packageName].orEmpty()
                             val usedSeconds = usage[app.packageName] ?: 0L
                             AppRow(
                                 app = app,
                                 isBlocked = isBlocked,
                                 limitMinutes = limitMinutes,
                                 usedSeconds = usedSeconds,
+                                schedules = appSchedules,
                                 onToggle = { checked ->
                                     scope.launch {
                                         blockedAppsRepository.setBlocked(
@@ -294,6 +306,7 @@ fun AppSelectorScreen(
                                     }
                                 },
                                 onEditLimit = { editingLimitApp = app },
+                                onEditSchedule = { editingScheduleApp = app },
                             )
                         }
                     }
@@ -316,6 +329,30 @@ fun AppSelectorScreen(
             },
         )
     }
+
+    editingScheduleApp?.let { app ->
+        ScheduleSheet(
+            app = app,
+            schedules = schedulesByPackage[app.packageName].orEmpty(),
+            onDismiss = { editingScheduleApp = null },
+            onAddSchedule = { start, end, days ->
+                scope.launch {
+                    scheduleRepository.addSchedule(
+                        packageName = app.packageName,
+                        start = start,
+                        end = end,
+                        days = days,
+                    )
+                }
+            },
+            onUpdateSchedule = { schedule ->
+                scope.launch { scheduleRepository.updateSchedule(schedule) }
+            },
+            onDeleteSchedule = { id ->
+                scope.launch { scheduleRepository.deleteSchedule(id) }
+            },
+        )
+    }
 }
 
 @Composable
@@ -324,8 +361,10 @@ private fun AppRow(
     isBlocked: Boolean,
     limitMinutes: Int?,
     usedSeconds: Long,
+    schedules: List<Schedule>,
     onToggle: (Boolean) -> Unit,
     onEditLimit: () -> Unit,
+    onEditSchedule: () -> Unit,
 ) {
     val limitReached = DailyLimitPolicy.isExceeded(usedSeconds, limitMinutes)
     val limitColor = when {
@@ -337,6 +376,16 @@ private fun AppRow(
         limitMinutes == null -> "Definir límite diario"
         limitReached -> "Límite diario: ${formatLimitMinutes(limitMinutes)} · alcanzado"
         else -> "Límite diario: ${formatLimitMinutes(limitMinutes)}"
+    }
+    val scheduleLabel = when (schedules.size) {
+        0 -> "Programar horario"
+        1 -> "Horario: ${ScheduleFormat.formatSummary(schedules.first())}"
+        else -> "${schedules.size} horarios programados"
+    }
+    val scheduleColor = if (schedules.isEmpty()) {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    } else {
+        MaterialTheme.colorScheme.primary
     }
 
     Row(
@@ -393,6 +442,28 @@ private fun AppRow(
                     text = limitLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = limitColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onEditSchedule)
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_pausa_schedule),
+                    contentDescription = null,
+                    tint = scheduleColor,
+                    modifier = Modifier.width(14.dp).height(14.dp),
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = scheduleLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = scheduleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

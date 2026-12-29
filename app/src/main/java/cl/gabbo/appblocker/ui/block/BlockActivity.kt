@@ -60,6 +60,7 @@ class BlockActivity : ComponentActivity() {
             ?.let { name -> BlockReason.entries.firstOrNull { it.name == name } }
             ?: BlockReason.MANUAL
         val limitMinutes = intent.getIntExtra(EXTRA_LIMIT_MINUTES, 0).takeIf { it > 0 }
+        val scheduleSummary = intent.getStringExtra(EXTRA_SCHEDULE_SUMMARY)
 
         onBackPressedDispatcher.addCallback(
             this,
@@ -86,6 +87,7 @@ class BlockActivity : ComponentActivity() {
                     blockedPackage = blockedPackage,
                     blockReason = blockReason,
                     limitMinutes = limitMinutes,
+                    scheduleSummary = scheduleSummary,
                     onExit = { goHome() },
                 )
             }
@@ -104,6 +106,7 @@ class BlockActivity : ComponentActivity() {
         const val EXTRA_BLOCKED_PACKAGE = "blocked_package"
         const val EXTRA_BLOCK_REASON = "block_reason"
         const val EXTRA_LIMIT_MINUTES = "limit_minutes"
+        const val EXTRA_SCHEDULE_SUMMARY = "schedule_summary"
     }
 }
 
@@ -113,29 +116,36 @@ private fun BlockScreen(
     blockedPackage: String?,
     blockReason: BlockReason,
     limitMinutes: Int?,
+    scheduleSummary: String?,
     onExit: () -> Unit,
 ) {
     val isDailyLimit = blockReason == BlockReason.DAILY_LIMIT
-    val title = if (isDailyLimit) {
-        "Has llegado\na tu límite."
-    } else {
-        "Este momento\nes para ti."
+    val isSchedule = blockReason == BlockReason.SCHEDULE
+    val title = when {
+        isSchedule -> "Hora de\nuna pausa."
+        isDailyLimit -> "Has llegado\na tu límite."
+        else -> "Este momento\nes para ti."
     }
-    val body = if (isDailyLimit) {
-        val limitText = limitMinutes?.let { " de ${formatLimitMinutes(it)}" } ?: ""
-        "Usaste tu límite diario$limitText en esta app. Vuelve mañana para continuar."
-    } else {
-        "Esta app está bloqueada. Respira y aprovecha la pausa para desconectar."
+    val body = when {
+        isSchedule -> {
+            val summary = scheduleSummary?.let { " ($it)" } ?: ""
+            "Esta app está bloqueada por un horario programado$summary. La pausa también forma parte del día."
+        }
+        isDailyLimit -> {
+            val limitText = limitMinutes?.let { " de ${formatLimitMinutes(it)}" } ?: ""
+            "Usaste tu límite diario$limitText en esta app. Vuelve mañana para continuar."
+        }
+        else -> "Esta app está bloqueada. Respira y aprovecha la pausa para desconectar."
     }
-    val footnote = if (isDailyLimit) {
-        "El límite se renueva mañana a medianoche."
-    } else {
-        "La app seguirá bloqueada hasta que la desactives en Pausa."
+    val footnote = when {
+        isSchedule -> "Volverá a estar disponible cuando termine el horario."
+        isDailyLimit -> "El límite se renueva mañana a medianoche."
+        else -> "La app seguirá bloqueada hasta que la desactives en Pausa."
     }
-    val cardSubtitle = if (isDailyLimit) {
-        limitMinutes?.let { "Límite diario · ${formatLimitMinutes(it)}" } ?: "Límite diario"
-    } else {
-        "Bloqueo total"
+    val cardSubtitle = when {
+        isSchedule -> scheduleSummary?.let { "Horario programado · $it" } ?: "Horario programado"
+        isDailyLimit -> limitMinutes?.let { "Límite diario · ${formatLimitMinutes(it)}" } ?: "Límite diario"
+        else -> "Bloqueo total"
     }
 
     Box(modifier = Modifier.fillMaxSize()) {

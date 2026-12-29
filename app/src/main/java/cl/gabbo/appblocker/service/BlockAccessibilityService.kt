@@ -7,11 +7,13 @@ import android.view.accessibility.AccessibilityEvent
 import cl.gabbo.appblocker.AppBlockerApplication
 import cl.gabbo.appblocker.di.AppContainer
 import cl.gabbo.appblocker.ui.block.BlockActivity
+import cl.gabbo.appblocker.util.ScheduleFormat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.time.ZonedDateTime
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -35,7 +37,14 @@ class BlockAccessibilityService : AccessibilityService() {
     override fun onCreate() {
         super.onCreate()
         serviceScope.launch {
-            containerOrNull()?.limitExhaustedPackages?.collect {
+            val container = containerOrNull() ?: return@launch
+            container.limitExhaustedPackages.collect {
+                evaluateForeground()
+            }
+        }
+        serviceScope.launch {
+            val container = containerOrNull() ?: return@launch
+            container.scheduleBlockedPackages.collect {
                 evaluateForeground()
             }
         }
@@ -57,12 +66,14 @@ class BlockAccessibilityService : AccessibilityService() {
             return
         }
 
+        val now = ZonedDateTime.now()
         val reason = BlockPolicy.determineBlockReason(
             foregroundPackage = currentPackage,
             ownPackage = packageName,
             launcherPackage = launcherPackage,
             blockedPackages = container.blockedPackagesState.value,
             limitExhaustedPackages = container.limitExhaustedPackages.value,
+            scheduleBlockedPackages = container.currentScheduleBlockedPackages(now),
         )
 
         if (reason != null) {
@@ -70,6 +81,7 @@ class BlockAccessibilityService : AccessibilityService() {
                 blockedPackage = currentPackage,
                 reason = reason,
                 limitMinutes = container.dailyLimitsState.value[currentPackage],
+                scheduleSummary = scheduleSummary(container, currentPackage, reason, now),
             )
         } else {
             blockingShown.set(false)
@@ -83,25 +95,40 @@ class BlockAccessibilityService : AccessibilityService() {
         val container = containerOrNull() ?: return
         val currentPackage = foregroundPackage ?: return
         val launcherPackage = resolveLauncherPackage()
+        val now = ZonedDateTime.now()
         val reason = BlockPolicy.determineBlockReason(
             foregroundPackage = currentPackage,
             ownPackage = packageName,
             launcherPackage = launcherPackage,
             blockedPackages = container.blockedPackagesState.value,
             limitExhaustedPackages = container.limitExhaustedPackages.value,
+            scheduleBlockedPackages = container.currentScheduleBlockedPackages(now),
         ) ?: return
 
         showBlockScreen(
             blockedPackage = currentPackage,
             reason = reason,
             limitMinutes = container.dailyLimitsState.value[currentPackage],
+            scheduleSummary = scheduleSummary(container, currentPackage, reason, now),
         )
+    }
+
+    private fun scheduleSummary(
+        container: AppContainer,
+        packageName: String,
+        reason: BlockReason,
+        now: ZonedDateTime,
+    ): String? = if (reason == BlockReason.SCHEDULE) {
+        container.currentActiveSchedule(packageName, now)?.let(ScheduleFormat::formatSummary)
+    } else {
+        null
     }
 
     private fun showBlockScreen(
         blockedPackage: String,
         reason: BlockReason,
         limitMinutes: Int?,
+        scheduleSummary: String?,
     ) {
         if (!blockingShown.compareAndSet(false, true)) return
 
@@ -111,6 +138,9 @@ class BlockAccessibilityService : AccessibilityService() {
             putExtra(BlockActivity.EXTRA_BLOCK_REASON, reason.name)
             if (limitMinutes != null) {
                 putExtra(BlockActivity.EXTRA_LIMIT_MINUTES, limitMinutes)
+            }
+            if (scheduleSummary != null) {
+                putExtra(BlockActivity.EXTRA_SCHEDULE_SUMMARY, scheduleSummary)
             }
         }
         try {

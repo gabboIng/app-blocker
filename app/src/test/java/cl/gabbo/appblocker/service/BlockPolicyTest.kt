@@ -95,4 +95,69 @@ class BlockPolicyTest {
 
         assertEquals(BlockReason.MANUAL, reason)
     }
+
+    @Test
+    fun `bloquea por horario cuando la app esta en una franja activa`() {
+        val reason = BlockPolicy.determineBlockReason(
+            foregroundPackage = instagram,
+            ownPackage = own,
+            launcherPackage = launcher,
+            blockedPackages = emptySet(),
+            scheduleBlockedPackages = setOf(instagram),
+        )
+
+        assertEquals(BlockReason.SCHEDULE, reason)
+        assertTrue(
+            BlockPolicy.shouldBlock(
+                foregroundPackage = instagram,
+                ownPackage = own,
+                launcherPackage = launcher,
+                blockedPackages = emptySet(),
+                scheduleBlockedPackages = setOf(instagram),
+            ),
+        )
+    }
+
+    @Test
+    fun `limite diario tiene prioridad sobre horario`() {
+        val reason = BlockPolicy.determineBlockReason(
+            foregroundPackage = instagram,
+            ownPackage = own,
+            launcherPackage = launcher,
+            blockedPackages = emptySet(),
+            limitExhaustedPackages = setOf(instagram),
+            scheduleBlockedPackages = setOf(instagram),
+        )
+
+        assertEquals(BlockReason.DAILY_LIMIT, reason)
+    }
+
+    @Test
+    fun `bloqueo manual tiene prioridad sobre horario`() {
+        val reason = BlockPolicy.determineBlockReason(
+            foregroundPackage = instagram,
+            ownPackage = own,
+            launcherPackage = launcher,
+            blockedPackages = setOf(instagram),
+            scheduleBlockedPackages = setOf(instagram),
+        )
+
+        assertEquals(BlockReason.MANUAL, reason)
+    }
+
+    @Test
+    fun `horario nunca bloquea paquetes protegidos`() {
+        val protected = listOf(own, BlockPolicy.SETTINGS_PACKAGE, BlockPolicy.SYSTEM_UI_PACKAGE, launcher)
+        protected.forEach { pkg ->
+            assertNull(
+                BlockPolicy.determineBlockReason(
+                    foregroundPackage = pkg,
+                    ownPackage = own,
+                    launcherPackage = launcher,
+                    blockedPackages = emptySet(),
+                    scheduleBlockedPackages = protected.toSet(),
+                ),
+            )
+        }
+    }
 }
