@@ -31,7 +31,7 @@ MVP de bloqueo, límites diarios, horarios programados y estadísticas implement
 - Detección de la app en primer plano mediante `AccessibilityService`.
 - Pantalla de bloqueo a pantalla completa con mensaje distinto para bloqueo total, límite diario agotado y horario programado.
 - Medición del tiempo de uso diario con `UsageStatsManager` y persistencia en Room (`DailyUsage`).
-- Registro de bloqueos en Room (`BlockEvent`) con motivo y fecha, y pantalla de Estadísticas con tiempo de hoy, gráfico de los últimos 7 días, apps más usadas y bloqueos de la semana (por día y por motivo).
+- Registro de bloqueos en Room (`BlockEvent`) con motivo y fecha, y pantalla de Estadísticas con tiempo de hoy, gráfico de los últimos 7 días, apps más usadas y pausas (bloqueos) de la semana por día y motivo.
 - Foreground Service `specialUse` con notificación persistente mientras hay límites activos; el límite se renueva automáticamente a medianoche local.
 - Home con tiempo en pantalla real de hoy, estado de protección, apps con bloqueo, límite u horario y resumen de reglas alcanzadas.
 - Protección anti-lockout: nunca se bloquean la propia app, Ajustes, SystemUI ni el launcher.
