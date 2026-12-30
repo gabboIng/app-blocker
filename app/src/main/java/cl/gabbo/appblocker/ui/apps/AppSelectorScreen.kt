@@ -73,6 +73,8 @@ fun AppSelectorScreen(
     schedules: StateFlow<List<Schedule>>,
     usageToday: StateFlow<Map<String, Long>>,
     onBack: () -> Unit,
+    onHome: () -> Unit,
+    onStats: () -> Unit,
 ) {
     val context = LocalContext.current
     val blocked by blockedPackages.collectAsStateWithLifecycle()
@@ -113,8 +115,9 @@ fun AppSelectorScreen(
         bottomBar = {
             PausaBottomBar(
                 selected = PausaTab.APPS,
-                onHome = onBack,
+                onHome = onHome,
                 onApps = {},
+                onStats = onStats,
             )
         },
     ) { innerPadding ->

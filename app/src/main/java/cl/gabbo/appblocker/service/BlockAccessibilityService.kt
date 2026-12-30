@@ -145,6 +145,7 @@ class BlockAccessibilityService : AccessibilityService() {
         }
         try {
             startActivity(intent)
+            containerOrNull()?.recordBlockEvent(blockedPackage, reason)
         } catch (error: RuntimeException) {
             blockingShown.set(false)
             Log.w(TAG, "No se pudo lanzar la pantalla de bloqueo", error)

@@ -68,6 +68,7 @@ fun HomeScreen(
     totalUsageTodaySeconds: Long,
     onOpenSelector: () -> Unit,
     onOpenOnboarding: () -> Unit,
+    onOpenStats: () -> Unit,
     onRefreshUsage: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -124,6 +125,7 @@ fun HomeScreen(
                 selected = PausaTab.HOME,
                 onHome = {},
                 onApps = onOpenSelector,
+                onStats = onOpenStats,
             )
         },
     ) { innerPadding ->
