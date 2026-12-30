@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cl.gabbo.appblocker.R
 
-enum class PausaTab { HOME, APPS }
+enum class PausaTab { HOME, APPS, STATS }
 
 @Composable
 fun PausaPrimaryButton(
@@ -215,6 +215,7 @@ fun PausaBottomBar(
     selected: PausaTab,
     onHome: () -> Unit,
     onApps: () -> Unit,
+    onStats: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -241,6 +242,13 @@ fun PausaBottomBar(
                 label = "Apps",
                 selected = selected == PausaTab.APPS,
                 onClick = onApps,
+                modifier = Modifier.weight(1f),
+            )
+            BottomBarItem(
+                iconRes = R.drawable.ic_pausa_bar_chart,
+                label = "Estadísticas",
+                selected = selected == PausaTab.STATS,
+                onClick = onStats,
                 modifier = Modifier.weight(1f),
             )
         }
