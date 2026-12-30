@@ -8,7 +8,7 @@ Proyecto personal de aprendizaje de desarrollo Android nativo con Kotlin y Jetpa
 
 ## Estado actual
 
-MVP de bloqueo, límites diarios y horarios programados implementado (Fases 1-5): onboarding de permisos, selector de apps, motor de bloqueo basado en `AccessibilityService`, límites diarios de uso con `UsageStatsManager`, Room, Foreground Service de monitoreo y alarmas con `AlarmManager`/WorkManager. Pendiente la validación en teléfono físico y las fases de estadísticas.
+MVP de bloqueo, límites diarios, horarios programados y estadísticas implementado (Fases 1-6): onboarding de permisos, selector de apps, motor de bloqueo basado en `AccessibilityService`, límites diarios de uso con `UsageStatsManager`, Room, Foreground Service de monitoreo, alarmas con `AlarmManager`/WorkManager y pantalla de Estadísticas. Pendiente la validación en teléfono físico y el modo oscuro automático (diferido); la Fase 7 es opcional.
 
 | Fase | Contenido | Estado |
 |------|-----------|--------|
@@ -18,7 +18,7 @@ MVP de bloqueo, límites diarios y horarios programados implementado (Fases 1-5)
 | 3 | Motor de bloqueo | Implementada, pendiente validar en teléfono físico |
 | 4 | Límites diarios | Implementada, pendiente validar en teléfono físico |
 | 5 | Horarios programados | Implementada, pendiente validar en teléfono físico |
-| 6 | Persistencia + estadísticas | Pendiente |
+| 6 | Persistencia + estadísticas | Implementada, pendiente validar en teléfono físico; modo oscuro automático diferido |
 | 7 | Anti-manipulación (opcional) | Pendiente |
 
 ## Funcionalidades actuales
@@ -31,6 +31,7 @@ MVP de bloqueo, límites diarios y horarios programados implementado (Fases 1-5)
 - Detección de la app en primer plano mediante `AccessibilityService`.
 - Pantalla de bloqueo a pantalla completa con mensaje distinto para bloqueo total, límite diario agotado y horario programado.
 - Medición del tiempo de uso diario con `UsageStatsManager` y persistencia en Room (`DailyUsage`).
+- Registro de bloqueos en Room (`BlockEvent`) con motivo y fecha, y pantalla de Estadísticas con tiempo de hoy, gráfico de los últimos 7 días, apps más usadas y bloqueos de la semana (por día y por motivo).
 - Foreground Service `specialUse` con notificación persistente mientras hay límites activos; el límite se renueva automáticamente a medianoche local.
 - Home con tiempo en pantalla real de hoy, estado de protección, apps con bloqueo, límite u horario y resumen de reglas alcanzadas.
 - Protección anti-lockout: nunca se bloquean la propia app, Ajustes, SystemUI ni el launcher.
@@ -40,7 +41,8 @@ MVP de bloqueo, límites diarios y horarios programados implementado (Fases 1-5)
 - Kotlin
 - Jetpack Compose + Material 3
 - Navigation Compose
-- DataStore Preferences y Room (KSP)
+- Lifecycle ViewModel + StateFlow
+- DataStore Preferences y Room (KSP, esquema v2 con migración)
 - Coroutines y Flow
 - AlarmManager, WorkManager, BroadcastReceiver y Foreground Service `specialUse` (Android 14+)
 - AccessibilityService, PackageManager y UsageStatsManager
