@@ -1,14 +1,18 @@
 package cl.gabbo.appblocker.di
 
 import android.content.Context
+import android.util.Log
 import cl.gabbo.appblocker.data.AppDatabase
+import cl.gabbo.appblocker.data.BlockEventEntity
 import cl.gabbo.appblocker.data.BlockedAppsRepository
 import cl.gabbo.appblocker.data.DailyLimitsRepository
 import cl.gabbo.appblocker.data.PermissionChecker
 import cl.gabbo.appblocker.data.Schedule
 import cl.gabbo.appblocker.data.ScheduleRepository
+import cl.gabbo.appblocker.data.StatsRepository
 import cl.gabbo.appblocker.data.UsageRepository
 import cl.gabbo.appblocker.data.UsageStatsSource
+import cl.gabbo.appblocker.service.BlockReason
 import cl.gabbo.appblocker.service.DailyLimitPolicy
 import cl.gabbo.appblocker.service.ScheduleAlarmScheduler
 import cl.gabbo.appblocker.service.SchedulePolicy
@@ -42,9 +46,14 @@ class AppContainer(context: Context) {
 
     private val scheduleAlarmScheduler = ScheduleAlarmScheduler(appContext)
     private val database: AppDatabase = AppDatabase.getInstance(appContext)
+    private val blockEventDao = database.blockEventDao()
     private val usageRepository: UsageRepository = UsageRepository(
         usageStatsSource = UsageStatsSource(appContext),
         dailyUsageDao = database.dailyUsageDao(),
+    )
+    val statsRepository: StatsRepository = StatsRepository(
+        dailyUsageDao = database.dailyUsageDao(),
+        blockEventDao = blockEventDao,
     )
 
     private val _blockedPackages = MutableStateFlow<Set<String>>(emptySet())
@@ -139,5 +148,25 @@ class AppContainer(context: Context) {
 
     fun requestUsageRefresh() {
         scope.launch { refreshUsage() }
+    }
+
+    fun recordBlockEvent(packageName: String, reason: BlockReason) {
+        scope.launch {
+            runCatching {
+                blockEventDao.insert(
+                    BlockEventEntity(
+                        packageName = packageName,
+                        timestampMs = System.currentTimeMillis(),
+                        reason = reason.name,
+                    ),
+                )
+            }.onFailure { error ->
+                Log.w(TAG, "No se pudo registrar el evento de bloqueo", error)
+            }
+        }
+    }
+
+    private companion object {
+        const val TAG = "AppContainer"
     }
 }
